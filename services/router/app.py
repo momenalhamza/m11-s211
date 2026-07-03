@@ -66,27 +66,50 @@ Target = Literal["ner-kg", "rag"]
 
 
 def classify_question(question: str) -> Target:
-    """Return the backend that should answer this question.
-
-    TODO: implement.
-    - Recommended starting point: a rule-based classifier (entity-extraction
-      questions, KG-shape questions → 'ner-kg'; open-ended factual questions →
-      'rag'). Document your rules in architecture.md.
-    - You may also fit a small ML classifier; the rubric grades principled
-      rationale either way.
-    """
-    raise NotImplementedError("TODO: implement classify_question()")
+    """Rule-based classifier: NER/KG keywords → 'ner-kg'; else 'rag'."""
+    q_lower = question.lower()
+    ner_kg_triggers = [
+        "extract", "entit", "organization", "product",
+        "acquir", "supplier", "parent compan", "knowledge graph"
+    ]
+    for trigger in ner_kg_triggers:
+        if trigger in q_lower:
+            return "ner-kg"
+    return "rag"
 
 
 async def forward_to_backend(target: Target, question: str, request_id: str) -> dict:
-    """Forward the question to the chosen backend; return its JSON.
+    """Forward the question to the chosen backend; return its JSON."""
+    headers = {"x-request-id": request_id}
 
-    TODO: implement.
-    - 'ner-kg' has /extract and /kg/query — pick the right one for the question.
-    - 'rag' has /rag/answer.
-    - Propagate the x-request-id header so the backend's logs/metrics correlate.
-    """
-    raise NotImplementedError("TODO: implement forward_to_backend()")
+    async with httpx.AsyncClient() as client:
+        if target == "rag":
+            resp = await client.post(
+                f"{RAG_URL}/rag/answer",
+                json={"question": question},
+                headers=headers
+            )
+            resp.raise_for_status()
+            return resp.json()
+        else:  # target == "ner-kg"
+            # Heuristic: KG-shaped questions → /kg/query; else /extract
+            kg_triggers = ["knowledge graph", "supplier", "acquir", "parent"]
+            use_kg = any(t in question.lower() for t in kg_triggers)
+
+            if use_kg:
+                resp = await client.post(
+                    f"{NER_KG_URL}/kg/query",
+                    json={"cypher": question},
+                    headers=headers
+                )
+            else:
+                resp = await client.post(
+                    f"{NER_KG_URL}/extract",
+                    json={"text": question},
+                    headers=headers
+                )
+            resp.raise_for_status()
+            return resp.json()
 
 
 @app.post("/route")
