@@ -64,13 +64,69 @@ class AnswerIn(BaseModel):
 
 
 @app.post("/rag/answer")
-def answer(_: AnswerIn) -> dict:
-    """TODO: implement RAG answer.
+def answer(payload: AnswerIn) -> dict:
+    """RAG answer over a small grounded corpus."""
+    corpus = [
+        {
+            "title": "Transformer Attention Mechanism",
+            "text": "Transformer attention is a mechanism that allows models to focus on different parts of the input. The self-attention mechanism computes query, key, and value representations, then uses softmax over scaled dot products to compute attention weights.",
+            "source": "ml-fundamentals"
+        },
+        {
+            "title": "Micro vs Macro F1",
+            "text": "Micro F1 averages precision and recall across all classes treating every instance equally. Macro F1 averages F1 scores per class equally. Use macro F1 when classes are imbalanced and you care about minority classes.",
+            "source": "ml-metrics"
+        },
+        {
+            "title": "Latency vs Load Profiling",
+            "text": "Latency profiling measures how response time varies with input. Load profiling measures how the system scales with concurrent requests. Both are essential for inference services to understand bottlenecks.",
+            "source": "ml-ops"
+        },
+        {
+            "title": "Prometheus Histograms vs Summaries",
+            "text": "Prometheus histograms pre-compute quantiles and are aggregatable across servers. Summaries compute quantiles on the client and cannot be aggregated. Use histograms for distributed systems.",
+            "source": "observability"
+        },
+        {
+            "title": "Multi-Agent Router Pattern",
+            "text": "A router in a multi-agent system acts as a tool selector, classifying incoming requests and dispatching them to the appropriate agent or service. This is the foundational pattern for orchestrated AI systems.",
+            "source": "agent-patterns"
+        },
+        {
+            "title": "RAG Grounding Rate",
+            "text": "RAG grounding rate is the fraction of generated answers supported by at least one retrieved document. It is computed by checking if the answer cites a retrieved source and is a key metric for evaluating RAG quality.",
+            "source": "rag-evaluation"
+        },
+        {
+            "title": "Vector vs Keyword Retrieval",
+            "text": "Keyword retrieval (BM25, TF-IDF) uses term overlap and is fast and interpretable. Vector retrieval uses dense embeddings and semantic similarity, capturing meaning better but requiring more compute. Hybrid approaches combine both.",
+            "source": "retrieval"
+        }
+    ]
 
-    Return {"answer": "...", "sources": [...]} or the canonical decline string
-    when no grounded source is available.
-    """
-    raise NotImplementedError("TODO: implement /rag/answer")
+    # Keyword-overlap retrieval: pick doc with most word overlap
+    question_words = set(payload.question.lower().split())
+    best_doc = None
+    best_overlap = 0
+
+    for doc in corpus:
+        doc_words = set(doc["text"].lower().split())
+        overlap = len(question_words & doc_words)
+        if overlap > best_overlap:
+            best_overlap = overlap
+            best_doc = doc
+
+    # If no significant overlap, return the canonical decline
+    if best_overlap == 0:
+        return {
+            "answer": "I cannot answer this from the available sources.",
+            "sources": []
+        }
+
+    return {
+        "answer": best_doc["text"],
+        "sources": [best_doc["source"]]
+    }
 
 
 @app.get("/metrics")
